@@ -1,0 +1,7 @@
+.DS_Store
+*.o
+*.zip
+build/
+HP66Display
+HP66Hub
+VG2781BrightnessSync
