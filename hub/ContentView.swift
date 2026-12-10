@@ -202,6 +202,7 @@ final class HubUIState: ObservableObject {
     @Published var activeTab: HubTab = .overview
     @Published var ambientScene: AmbientScene = .snow
     @Published var weatherFXMode: WeatherFXMode = .auto
+    @Published var showTodayForecast: Bool = false
     @Published var feedbackText: String? = nil
 
     func showFeedback(_ label: String) {
@@ -270,9 +271,9 @@ struct ContentView: View {
 
                 // Foreground Layout (with anti-burn-in micro pixel shift)
                 if uiState.activeTab != .ambient {
-                    HStack(spacing: 16) {
+                    HStack(spacing: 14) {
                         // LEFT + CENTER AREA
-                        VStack(spacing: 16) {
+                        VStack(spacing: 14) {
                             if uiState.activeTab == .overview {
                                 AppleWeatherOverviewContent(
                                     weatherService: weatherService,
@@ -284,7 +285,7 @@ struct ContentView: View {
                                 AppleQuickDeckContent(uiState: uiState, palette: palette)
                             }
 
-                            // BOTTOM BAR: Fixed-Width System Stats + Brightness Indicator Pill + Nav Pill
+                            // BOTTOM BAR: Fixed-Width System Stats + Widened Brightness Pill + Enlarged Nav Pill
                             HStack(spacing: 12) {
                                 if uiState.activeTab == .overview {
                                     FixedStatusPill(
@@ -294,7 +295,7 @@ struct ContentView: View {
                                     )
                                 }
 
-                                // Brightness Indicator & Interactive Adjust Pill
+                                // Widened Brightness Indicator & Interactive Adjust Pill (326px, never wraps)
                                 BrightnessControlPill(
                                     brightnessSync: brightnessSync,
                                     palette: palette
@@ -302,7 +303,7 @@ struct ContentView: View {
 
                                 Spacer(minLength: 4)
 
-                                // Navigation Pill
+                                // Enlarged Navigation Pill
                                 HStack(spacing: 4) {
                                     ForEach(HubTab.allCases) { tab in
                                         Button(action: {
@@ -313,30 +314,32 @@ struct ContentView: View {
                                         }) {
                                             HStack(spacing: 7) {
                                                 Image(systemName: tab.icon)
-                                                    .font(.system(size: 19, weight: .semibold))
+                                                    .font(.system(size: 21, weight: .bold))
                                                 Text(tab.rawValue)
-                                                    .font(.system(size: 19, weight: .semibold))
+                                                    .font(.system(size: 22, weight: .bold))
                                             }
-                                            .padding(.horizontal, 21)
-                                            .padding(.vertical, 11)
+                                            .lineLimit(1)
+                                            .fixedSize()
+                                            .padding(.horizontal, 19)
+                                            .padding(.vertical, 12)
                                             .background(
                                                 Capsule()
                                                     .fill(uiState.activeTab == tab ? palette.activePillBg : Color.clear)
                                             )
-                                            .foregroundColor(uiState.activeTab == tab ? palette.activePillFg : palette.textPrimary.opacity(0.84))
+                                            .foregroundColor(uiState.activeTab == tab ? palette.activePillFg : palette.textPrimary.opacity(0.88))
                                         }
                                         .buttonStyle(.plain)
                                     }
                                 }
                                 .padding(5)
-                                .adaptiveGlassPanel(palette, cornerRadius: 30)
+                                .adaptiveGlassPanel(palette, cornerRadius: 32)
                             }
                         }
 
                         // RIGHTMOST VERTICAL UNIFIED COLOR APP DOCK
                         RightAppDockView(palette: palette)
                     }
-                    .padding(20)
+                    .padding(16)
                     .offset(x: shiftX, y: shiftY)
                 } else {
                     // Ambient mode still keeps floating bottom nav pill
@@ -445,70 +448,71 @@ private struct FixedStatusPill: View {
                 Text("\(Int(round(monitor.cpuUsage * 100)))%")
                     .foregroundColor(palette.textPrimary)
             }
-            .frame(width: 82, alignment: .leading)
+            .frame(width: 88, alignment: .leading)
 
-            Rectangle().fill(palette.dividerColor).frame(width: 1, height: 18)
+            Rectangle().fill(palette.dividerColor).frame(width: 1, height: 20)
 
             // Fixed Memory column (dot reflects real macOS Activity Monitor memory pressure)
             HStack(spacing: 7) {
                 Circle()
                     .fill(pressureColor)
-                    .frame(width: 9, height: 9)
+                    .frame(width: 11, height: 11)
                 Text(String(format: "%.1f/%.0fG", monitor.memUsedGB, monitor.memTotalGB))
                     .foregroundColor(palette.textPrimary)
             }
-            .frame(width: 132, alignment: .center)
+            .frame(width: 144, alignment: .center)
 
-            Rectangle().fill(palette.dividerColor).frame(width: 1, height: 18)
+            Rectangle().fill(palette.dividerColor).frame(width: 1, height: 20)
 
             // Fixed Download & Upload network speed columns (never shifts!)
-            HStack(spacing: 4) {
+            HStack(spacing: 2) {
                 Text("↓")
                     .foregroundColor(palette.accentGreen)
                 Text(SystemMonitor.formatCompactSpeed(monitor.netDownBytesPerSec))
                     .foregroundColor(palette.accentGreen)
             }
-            .frame(width: 92, alignment: .center)
+            .frame(width: 96, alignment: .center)
 
-            HStack(spacing: 4) {
+            HStack(spacing: 2) {
                 Text("↑")
                     .foregroundColor(palette.accentCool)
                 Text(SystemMonitor.formatCompactSpeed(monitor.netUpBytesPerSec))
                     .foregroundColor(palette.accentCool)
             }
-            .frame(width: 92, alignment: .center)
+            .frame(width: 96, alignment: .center)
         }
-        .font(.system(size: 18, weight: .medium, design: .rounded))
+        .font(.system(size: 21, weight: .semibold, design: .rounded))
         .monospacedDigit()
+        .lineLimit(1)
         .padding(.horizontal, 16)
-        .frame(width: 432, height: 58)
-        .adaptiveGlassPanel(palette, cornerRadius: 29)
+        .frame(width: 458, height: 64)
+        .adaptiveGlassPanel(palette, cornerRadius: 32)
     }
 }
 
-// MARK: - Interactive Brightness Indicator Pill
+// MARK: - Widened Interactive Brightness Indicator Pill (326px wide — single line guaranteed!)
 
 private struct BrightnessControlPill: View {
     @ObservedObject var brightnessSync: BrightnessSync
     let palette: CircadianPalette
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Button(action: { brightnessSync.stepBrightness(by: -0.10) }) {
                 Image(systemName: "sun.min.fill")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundColor(palette.textSecondary)
-                    .frame(width: 30, height: 36)
+                    .frame(width: 34, height: 42)
             }
             .buttonStyle(.plain)
 
-            // Tappable progress bar
+            // Wider tappable & draggable progress bar
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.22)).frame(height: 8)
+                    Capsule().fill(Color.white.opacity(0.22)).frame(height: 10)
                     Capsule()
                         .fill(Color.white)
-                        .frame(width: max(8, geo.size.width * brightnessSync.brightness), height: 8)
+                        .frame(width: max(10, geo.size.width * brightnessSync.brightness), height: 10)
                 }
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -520,29 +524,31 @@ private struct BrightnessControlPill: View {
                         }
                 )
             }
-            .frame(width: 86, height: 36)
+            .frame(width: 132, height: 42)
 
             Button(action: { brightnessSync.stepBrightness(by: 0.10) }) {
                 Image(systemName: "sun.max.fill")
-                    .font(.system(size: 19, weight: .semibold))
+                    .font(.system(size: 24, weight: .semibold))
                     .foregroundColor(palette.accentWarm)
-                    .frame(width: 30, height: 36)
+                    .frame(width: 34, height: 42)
             }
             .buttonStyle(.plain)
 
             Text("\(Int(round(brightnessSync.brightness * 100)))%")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .font(.system(size: 22, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(palette.textPrimary)
-                .frame(width: 46, alignment: .trailing)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(width: 62, alignment: .trailing)
         }
-        .padding(.horizontal, 14)
-        .frame(width: 244, height: 58)
-        .adaptiveGlassPanel(palette, cornerRadius: 29)
+        .padding(.horizontal, 16)
+        .frame(width: 326, height: 64)
+        .adaptiveGlassPanel(palette, cornerRadius: 32)
     }
 }
 
-// MARK: - Right-Side Unified Color App Launcher Dock
+// MARK: - Enlarged Right-Side Unified Color App Launcher Dock
 
 private struct RightAppDockView: View {
     let palette: CircadianPalette
@@ -557,17 +563,17 @@ private struct RightAppDockView: View {
                         triggerShowDesktop()
                     }
                 }) {
-                    VStack(spacing: 7) {
+                    VStack(spacing: 6) {
                         ZStack {
                             Circle()
                                 .fill(item.badgeBg)
-                                .frame(width: 56, height: 56)
+                                .frame(width: 60, height: 60)
                                 .overlay(
                                     Circle()
-                                        .stroke(Color.white.opacity(0.22), lineWidth: 1)
+                                        .stroke(Color.white.opacity(0.24), lineWidth: 1)
                                 )
                             Image(systemName: item.symbol)
-                                .font(.system(size: 27, weight: .semibold))
+                                .font(.system(size: 30, weight: .semibold))
                                 .foregroundStyle(
                                     LinearGradient(
                                         colors: item.iconColors,
@@ -578,8 +584,8 @@ private struct RightAppDockView: View {
                         }
 
                         Text(item.name)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundColor(palette.textPrimary.opacity(0.92))
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(palette.textPrimary.opacity(0.94))
                             .lineLimit(1)
                             .minimumScaleFactor(0.72)
                     }
@@ -591,13 +597,13 @@ private struct RightAppDockView: View {
                 if idx < rightDockApps.count - 1 {
                     Rectangle()
                         .fill(palette.dividerColor.opacity(0.7))
-                        .frame(width: 54, height: 1)
+                        .frame(width: 58, height: 1)
                 }
             }
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 10)
-        .frame(width: 120)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 8)
+        .frame(width: 124)
         .frame(maxHeight: .infinity)
         .adaptiveGlassPanel(palette, cornerRadius: 28)
     }
@@ -612,15 +618,20 @@ struct AppleWeatherOverviewContent: View {
     let palette: CircadianPalette
 
     var body: some View {
-        HStack(spacing: 16) {
-            // HERO WEATHER CARD
-            VStack(spacing: 14) {
-                HStack {
-                    HStack(spacing: 14) {
-                        Label("日出 \(palette.sunriseText)", systemImage: "sunrise.fill")
-                        Label("日落 \(palette.sunsetText)", systemImage: "sunset.fill")
+        HStack(spacing: 14) {
+            // HERO WEATHER CARD (ENLARGED TYPOGRAPHY & ICONS)
+            VStack(spacing: 8) {
+                // Top Meta Row: Sunrise/Sunset + Last Updated + FX Pill + BIG Refresh Button
+                HStack(spacing: 10) {
+                    HStack(spacing: 12) {
+                        Label(palette.sunriseText, systemImage: "sunrise.fill")
+                        Label(palette.sunsetText, systemImage: "sunset.fill")
+                        Text("·").opacity(0.5)
+                        Text("更新 \(weatherService.weather.lastUpdatedText)")
                     }
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
                     .foregroundColor(palette.textSecondary)
 
                     Spacer()
@@ -630,67 +641,114 @@ struct AppleWeatherOverviewContent: View {
                     }) {
                         HStack(spacing: 6) {
                             Image(systemName: "sparkles")
-                                .font(.system(size: 14, weight: .semibold))
-                            Text("动效 · \(uiState.weatherFXMode.label)")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.system(size: 18, weight: .semibold))
+                            Text(uiState.weatherFXMode.label)
+                                .font(.system(size: 20, weight: .semibold))
                         }
-                        .foregroundColor(uiState.weatherFXMode == .auto ? palette.textPrimary.opacity(0.90) : palette.activePillFg)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .foregroundColor(uiState.weatherFXMode == .auto ? palette.textPrimary : palette.activePillFg)
+                        .padding(.horizontal, 16)
+                        .frame(height: 46)
                         .background(
                             Capsule()
                                 .fill(uiState.weatherFXMode == .auto ? palette.glassSubtlePill : palette.activePillBg)
                         )
                     }
                     .buttonStyle(.plain)
+
+                    Button(action: { weatherService.refresh() }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 21, weight: .bold))
+                                .rotationEffect(.degrees(weatherService.isLoading ? 360 : 0))
+                                .animation(weatherService.isLoading ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default, value: weatherService.isLoading)
+                            Text(weatherService.isLoading ? "更新中" : "刷新")
+                                .font(.system(size: 20, weight: .bold))
+                        }
+                        .lineLimit(1)
+                        .fixedSize()
+                        .foregroundColor(palette.textPrimary)
+                        .padding(.horizontal, 18)
+                        .frame(height: 46)
+                        .background(Capsule().fill(Color.white.opacity(0.22)))
+                        .overlay(Capsule().stroke(Color.white.opacity(0.30), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
                 }
 
-                // Clock + Current Weather
-                HStack(alignment: .center, spacing: 20) {
+                // Clock + Current Weather + Enlarged PM2.5 / Rain / City
+                HStack(alignment: .center, spacing: 10) {
                     TimelineView(.periodic(from: .now, by: 1.0)) { context in
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 0) {
                             Text(formatHM(context.date))
-                                .font(.system(size: 110, weight: .light, design: .rounded))
+                                .font(.system(size: 114, weight: .light, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundColor(palette.textPrimary)
                                 .shadow(color: .black.opacity(0.16), radius: 8, y: 2)
                                 .lineLimit(1)
 
                             Text(formatChineseDate(context.date))
-                                .font(.system(size: 25, weight: .medium))
+                                .font(.system(size: 28, weight: .semibold))
                                 .foregroundColor(palette.textSecondary)
                                 .padding(.leading, 4)
                         }
                     }
 
-                    Spacer()
+                    Spacer(minLength: 4)
 
                     VStack(alignment: .trailing, spacing: 8) {
                         HStack(spacing: 8) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(weatherService.weather.airQualityColor)
+                                    .frame(width: 11, height: 11)
+                                if let pm = weatherService.weather.pm25 {
+                                    Text("PM2.5 \(pm) \(weatherService.weather.airQualityLabel)")
+                                } else {
+                                    Text("PM2.5 --")
+                                }
+                            }
+                            .font(.system(size: 21, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize()
+                            .foregroundColor(palette.textPrimary)
+                            .padding(.horizontal, 14)
+                            .frame(height: 42)
+                            .background(Capsule().fill(palette.glassSubtlePill))
+
+                            HStack(spacing: 5) {
+                                Image(systemName: "drop.fill")
+                                    .foregroundColor(palette.accentCool)
+                                Text("\(weatherService.weather.currentRainChance)%")
+                            }
+                            .font(.system(size: 21, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize()
+                            .foregroundColor(palette.textPrimary)
+                            .padding(.horizontal, 13)
+                            .frame(height: 42)
+                            .background(Capsule().fill(palette.glassSubtlePill))
+
                             Button(action: { weatherService.cyclePresetCity() }) {
-                                HStack(spacing: 7) {
+                                HStack(spacing: 5) {
                                     Image(systemName: "location.fill")
-                                        .font(.system(size: 17))
+                                        .font(.system(size: 18))
                                         .foregroundColor(palette.textPrimary)
                                     Text(weatherService.weather.city)
-                                        .font(.system(size: 26, weight: .semibold))
+                                        .font(.system(size: 24, weight: .bold))
                                         .foregroundColor(palette.textPrimary)
                                     Image(systemName: "chevron.right")
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .font(.system(size: 16, weight: .bold))
                                         .foregroundColor(palette.textMuted)
                                 }
+                                .lineLimit(1)
+                                .fixedSize()
                                 .padding(.horizontal, 14)
-                                .padding(.vertical, 6)
+                                .frame(height: 42)
                                 .background(Capsule().fill(palette.glassSubtlePill))
-                            }
-                            .buttonStyle(.plain)
-
-                            Button(action: { weatherService.refresh() }) {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(palette.textPrimary)
-                                    .frame(width: 40, height: 40)
-                                    .background(Circle().fill(palette.glassSubtlePill))
                             }
                             .buttonStyle(.plain)
                         }
@@ -698,20 +756,21 @@ struct AppleWeatherOverviewContent: View {
                         HStack(alignment: .center, spacing: 14) {
                             Image(systemName: weatherService.weather.symbolName)
                                 .symbolRenderingMode(.multicolor)
-                                .font(.system(size: 66))
+                                .font(.system(size: 80))
                                 .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                                     Text("\(weatherService.weather.temperature)°")
-                                        .font(.system(size: 74, weight: .thin, design: .rounded))
+                                        .font(.system(size: 82, weight: .regular, design: .rounded))
                                         .foregroundColor(palette.textPrimary)
                                     Text(weatherService.weather.description)
-                                        .font(.system(size: 26, weight: .medium))
+                                        .font(.system(size: 31, weight: .semibold))
                                         .foregroundColor(palette.textPrimary)
                                 }
-                                Text("体感 \(weatherService.weather.apparentTemp)° · 湿度 \(weatherService.weather.humidity)% · 风速 \(weatherService.weather.windSpeed) km/h")
-                                    .font(.system(size: 18, weight: .regular))
+                                Text("体感 \(weatherService.weather.apparentTemp)° · 湿度 \(weatherService.weather.humidity)% · 风 \(weatherService.weather.windSpeed)km/h")
+                                    .font(.system(size: 21, weight: .medium))
+                                    .lineLimit(1)
                                     .foregroundColor(palette.textSecondary)
                             }
                         }
@@ -720,58 +779,124 @@ struct AppleWeatherOverviewContent: View {
 
                 Rectangle().fill(palette.dividerColor).frame(height: 1)
 
-                // 7-Day Curve
-                VStack(alignment: .leading, spacing: 6) {
+                // Forecast Section with Enlarged Today / 7-Day Toggle
+                VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Label("7 天温度趋势", systemImage: "calendar")
+                        HStack(spacing: 4) {
+                            Button(action: {
+                                withAnimation(.easeInOut(duration: 0.16)) {
+                                    uiState.showTodayForecast = true
+                                }
+                            }) {
+                                Text("今日逐时")
+                                    .font(.system(size: 21, weight: .bold))
+                                    .foregroundColor(uiState.showTodayForecast ? palette.activePillFg : palette.textPrimary.opacity(0.86))
+                                    .padding(.horizontal, 20)
+                                    .padding(.vertical, 8)
+                                    .background(Capsule().fill(uiState.showTodayForecast ? palette.activePillBg : Color.clear))
+                            }
+                            .buttonStyle(.plain)
+
+                            Button(action: {
+                                withAnimation(.easeInOut(duration: 0.16)) {
+                                    uiState.showTodayForecast = false
+                                }
+                            }) {
+                                Text("7 天趋势")
+                                    .font(.system(size: 21, weight: .bold))
+                                    .foregroundColor(!uiState.showTodayForecast ? palette.activePillFg : palette.textPrimary.opacity(0.86))
+                                    .padding(.horizontal, 20)
+                                    .padding(.vertical, 8)
+                                    .background(Capsule().fill(!uiState.showTodayForecast ? palette.activePillBg : Color.clear))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(4)
+                        .background(Capsule().fill(palette.glassSubtlePill))
+
+                        Spacer()
+
+                        if !uiState.showTodayForecast {
+                            HStack(spacing: 14) {
+                                HStack(spacing: 5) {
+                                    Circle().fill(palette.accentWarm).frame(width: 10, height: 10)
+                                    Text("最高")
+                                }
+                                HStack(spacing: 5) {
+                                    Circle().fill(palette.accentCool).frame(width: 10, height: 10)
+                                    Text("最低")
+                                }
+                                HStack(spacing: 4) {
+                                    Image(systemName: "drop.fill").foregroundColor(palette.accentCool)
+                                    Text("降雨")
+                                }
+                            }
                             .font(.system(size: 19, weight: .semibold))
                             .foregroundColor(palette.textSecondary)
-                        Spacer()
-                        HStack(spacing: 14) {
-                            HStack(spacing: 5) {
-                                Circle().fill(palette.accentWarm).frame(width: 9, height: 9)
-                                Text("最高温")
+                        } else {
+                            HStack(spacing: 14) {
+                                HStack(spacing: 5) {
+                                    Circle().fill(palette.accentWarm).frame(width: 10, height: 10)
+                                    Text("温度")
+                                }
+                                HStack(spacing: 4) {
+                                    Image(systemName: "drop.fill").foregroundColor(palette.accentCool)
+                                    Text("降雨")
+                                }
                             }
-                            HStack(spacing: 5) {
-                                Circle().fill(palette.accentCool).frame(width: 9, height: 9)
-                                Text("最低温")
-                            }
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundColor(palette.textSecondary)
                         }
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(palette.textSecondary)
                     }
 
-                    if weatherService.weather.daily.isEmpty {
-                        Spacer()
-                        HStack {
+                    if uiState.showTodayForecast {
+                        if weatherService.weather.hourly.isEmpty {
                             Spacer()
-                            Text("正在获取每日天气...")
-                                .font(.system(size: 20))
-                                .foregroundColor(palette.textMuted)
+                            HStack {
+                                Spacer()
+                                Text("正在获取今日逐时预报...")
+                                    .font(.system(size: 22))
+                                    .foregroundColor(palette.textMuted)
+                                Spacer()
+                            }
                             Spacer()
+                        } else {
+                            AppleHourlyCurveView(hours: weatherService.weather.hourly, palette: palette)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
-                        Spacer()
                     } else {
-                        AppleTempCurveView(days: weatherService.weather.daily, palette: palette)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if weatherService.weather.daily.isEmpty {
+                            Spacer()
+                            HStack {
+                                Spacer()
+                                Text("正在获取 7 天国际预报...")
+                                    .font(.system(size: 22))
+                                    .foregroundColor(palette.textMuted)
+                                Spacer()
+                            }
+                            Spacer()
+                        } else {
+                            AppleTempCurveView(days: weatherService.weather.daily, palette: palette)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.horizontal, 26)
-            .padding(.vertical, 20)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .adaptiveGlassPanel(palette, cornerRadius: 26)
 
-            // COMPACT POMODORO CARD
-            VStack(spacing: 14) {
+            // ENLARGED POMODORO CARD
+            VStack(spacing: 12) {
                 HStack {
                     Label("番茄专注", systemImage: "timer")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundColor(palette.textSecondary)
+                        .font(.system(size: 23, weight: .bold))
+                        .foregroundColor(palette.textPrimary.opacity(0.88))
                     Spacer()
                     if pomodoro.isRunning {
-                        Circle().fill(palette.accentWarm).frame(width: 9, height: 9)
+                        Circle().fill(palette.accentWarm).frame(width: 10, height: 10)
                     }
                 }
 
@@ -790,7 +915,7 @@ struct AppleWeatherOverviewContent: View {
                 Spacer(minLength: 2)
 
                 ZStack {
-                    Circle().stroke(Color.white.opacity(0.16), lineWidth: 13)
+                    Circle().stroke(Color.white.opacity(0.16), lineWidth: 14)
                     Circle()
                         .trim(from: 0, to: max(0.004, pomodoro.progress))
                         .stroke(
@@ -799,22 +924,22 @@ struct AppleWeatherOverviewContent: View {
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
-                            style: StrokeStyle(lineWidth: 13, lineCap: .round)
+                            style: StrokeStyle(lineWidth: 14, lineCap: .round)
                         )
                         .rotationEffect(.degrees(-90))
                         .animation(.linear(duration: 0.35), value: pomodoro.progress)
 
                     VStack(spacing: 4) {
                         Text(pomodoro.formattedTime)
-                            .font(.system(size: 56, weight: .light, design: .rounded))
+                            .font(.system(size: 62, weight: .medium, design: .rounded))
                             .monospacedDigit()
                             .foregroundColor(palette.textPrimary)
                         Text(pomodoro.isRunning ? "进行中" : pomodoro.modeLabel)
-                            .font(.system(size: 20, weight: .medium))
+                            .font(.system(size: 24, weight: .semibold))
                             .foregroundColor(palette.textSecondary)
                     }
                 }
-                .frame(width: 215, height: 215)
+                .frame(width: 222, height: 222)
 
                 Spacer(minLength: 2)
 
@@ -824,10 +949,10 @@ struct AppleWeatherOverviewContent: View {
                             Image(systemName: pomodoro.isRunning ? "pause.fill" : "play.fill")
                             Text(pomodoro.isRunning ? "暂停" : "开始")
                         }
-                        .font(.system(size: 24, weight: .semibold))
+                        .font(.system(size: 28, weight: .bold))
                         .foregroundColor(pomodoro.isRunning ? palette.textPrimary : palette.activePillFg)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 60)
+                        .frame(height: 64)
                         .background(
                             Capsule().fill(pomodoro.isRunning ? palette.accentWarm.opacity(0.85) : palette.activePillBg)
                         )
@@ -836,16 +961,16 @@ struct AppleWeatherOverviewContent: View {
 
                     Button(action: { pomodoro.reset() }) {
                         Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 22, weight: .semibold))
+                            .font(.system(size: 26, weight: .bold))
                             .foregroundColor(palette.textPrimary)
-                            .frame(width: 60, height: 60)
+                            .frame(width: 64, height: 64)
                             .background(Circle().fill(palette.glassSubtlePill))
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(20)
-            .frame(width: 328)
+            .padding(18)
+            .frame(width: 306)
             .frame(maxHeight: .infinity)
             .adaptiveGlassPanel(palette, cornerRadius: 26)
         }
@@ -873,16 +998,24 @@ struct AppleTempCurveView: View {
     }
 
     var body: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 4) {
             HStack(spacing: 0) {
                 ForEach(Array(days.enumerated()), id: \.offset) { idx, day in
-                    VStack(spacing: 4) {
+                    VStack(spacing: 3) {
                         Text(day.dayLabel)
-                            .font(.system(size: 20, weight: idx == 0 ? .bold : .medium))
+                            .font(.system(size: 23, weight: idx == 0 ? .bold : .semibold))
                             .foregroundColor(idx == 0 ? palette.textPrimary : palette.textSecondary)
                         Image(systemName: day.symbol)
                             .symbolRenderingMode(.multicolor)
-                            .font(.system(size: 27))
+                            .font(.system(size: 42))
+                        HStack(spacing: 3) {
+                            Image(systemName: "drop.fill")
+                                .font(.system(size: 14))
+                            Text("\(day.rainChance)%")
+                                .font(.system(size: 19, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                        }
+                        .foregroundColor(day.rainChance >= 30 ? palette.accentCool : palette.textMuted)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -899,8 +1032,8 @@ struct AppleTempCurveView: View {
                 let minT = Double(allTemps.min() ?? 0)
                 let span = max(maxT - minT, 4.0)
 
-                let topPad: CGFloat = 30
-                let bottomPad: CGFloat = 30
+                let topPad: CGFloat = 26
+                let bottomPad: CGFloat = 26
                 let plotH = max(h - topPad - bottomPad, 20)
 
                 let highPts: [CGPoint] = days.enumerated().map { idx, d in
@@ -973,16 +1106,129 @@ struct AppleTempCurveView: View {
 
                     ForEach(Array(days.enumerated()), id: \.offset) { idx, day in
                         Text("\(day.tempMax)°")
-                            .font(.system(size: 21, weight: .semibold, design: .rounded))
+                            .font(.system(size: 24, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
                             .shadow(color: .black.opacity(0.26), radius: 4, y: 1)
                             .position(x: highPts[idx].x, y: highPts[idx].y - 20)
 
                         Text("\(day.tempMin)°")
-                            .font(.system(size: 19, weight: .semibold, design: .rounded))
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
                             .foregroundColor(Color(red: 0.76, green: 0.94, blue: 1.0))
                             .shadow(color: .black.opacity(0.26), radius: 4, y: 1)
                             .position(x: lowPts[idx].x, y: lowPts[idx].y + 20)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Today Hourly Smooth Temperature Curve
+
+struct AppleHourlyCurveView: View {
+    let hours: [HourlyForecast]
+    let palette: CircadianPalette
+
+    private func smoothPath(points: [CGPoint]) -> Path {
+        var path = Path()
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        if points.count == 1 { return path }
+        for i in 1..<points.count {
+            let p0 = points[i - 1]
+            let p1 = points[i]
+            let midX = (p0.x + p1.x) / 2.0
+            path.addCurve(to: p1, control1: CGPoint(x: midX, y: p0.y), control2: CGPoint(x: midX, y: p1.y))
+        }
+        return path
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 0) {
+                ForEach(Array(hours.enumerated()), id: \.offset) { idx, hr in
+                    VStack(spacing: 3) {
+                        Text(hr.hourLabel)
+                            .font(.system(size: 23, weight: idx == 0 ? .bold : .semibold))
+                            .foregroundColor(idx == 0 ? palette.textPrimary : palette.textSecondary)
+                        Image(systemName: hr.symbol)
+                            .symbolRenderingMode(.multicolor)
+                            .font(.system(size: 42))
+                        HStack(spacing: 3) {
+                            Image(systemName: "drop.fill")
+                                .font(.system(size: 14))
+                            Text("\(hr.rainChance)%")
+                                .font(.system(size: 19, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                        }
+                        .foregroundColor(hr.rainChance >= 30 ? palette.accentCool : palette.textMuted)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                let count = max(hours.count, 1)
+                let colW = w / CGFloat(count)
+
+                let temps = hours.map { $0.temp }
+                let maxT = Double(temps.max() ?? 25)
+                let minT = Double(temps.min() ?? 5)
+                let span = max(maxT - minT, 4.0)
+
+                let topPad: CGFloat = 30
+                let bottomPad: CGFloat = 18
+                let plotH = max(h - topPad - bottomPad, 20)
+
+                let pts: [CGPoint] = hours.enumerated().map { idx, hr in
+                    let x = colW * (CGFloat(idx) + 0.5)
+                    let norm = (Double(hr.temp) - minT) / span
+                    let y = topPad + (1.0 - CGFloat(norm)) * plotH
+                    return CGPoint(x: x, y: y)
+                }
+
+                ZStack {
+                    Canvas { ctx, _ in
+                        if pts.count >= 2 {
+                            let line = smoothPath(points: pts)
+                            var area = line
+                            area.addLine(to: CGPoint(x: pts.last!.x, y: h))
+                            area.addLine(to: CGPoint(x: pts.first!.x, y: h))
+                            area.closeSubpath()
+                            ctx.fill(
+                                area,
+                                with: .linearGradient(
+                                    Gradient(colors: [palette.accentWarm.opacity(0.30), Color.clear]),
+                                    startPoint: CGPoint(x: 0, y: topPad),
+                                    endPoint: CGPoint(x: 0, y: h)
+                                )
+                            )
+                            ctx.stroke(
+                                line,
+                                with: .linearGradient(
+                                    Gradient(colors: [Color(red: 1.0, green: 0.84, blue: 0.36), palette.accentWarm]),
+                                    startPoint: CGPoint(x: 0, y: 0),
+                                    endPoint: CGPoint(x: w, y: 0)
+                                ),
+                                style: StrokeStyle(lineWidth: 4.0, lineCap: .round, lineJoin: .round)
+                            )
+                        }
+
+                        for pt in pts {
+                            let r = CGRect(x: pt.x - 5.5, y: pt.y - 5.5, width: 11, height: 11)
+                            ctx.fill(Path(ellipseIn: r), with: .color(palette.accentWarm))
+                            ctx.stroke(Path(ellipseIn: r), with: .color(.white), lineWidth: 2)
+                        }
+                    }
+
+                    ForEach(Array(hours.enumerated()), id: \.offset) { idx, hr in
+                        Text("\(hr.temp)°")
+                            .font(.system(size: 25, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                            .shadow(color: .black.opacity(0.28), radius: 4, y: 1)
+                            .position(x: pts[idx].x, y: pts[idx].y - 23)
                     }
                 }
             }
@@ -999,10 +1245,10 @@ private struct ApplePresetPill: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
-                .foregroundColor(active ? palette.activePillFg : palette.textPrimary.opacity(0.86))
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .foregroundColor(active ? palette.activePillFg : palette.textPrimary.opacity(0.88))
                 .frame(maxWidth: .infinity)
-                .frame(height: 44)
+                .frame(height: 48)
                 .background(
                     Capsule()
                         .fill(active ? palette.activePillBg : palette.glassSubtlePill)

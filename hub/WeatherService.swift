@@ -1,27 +1,80 @@
 import Foundation
+import SwiftUI
 
 struct DailyForecast: Identifiable {
     let id = UUID()
     let dayLabel: String
     let tempMax: Int
     let tempMin: Int
+    let rainChance: Int
+    let symbol: String
+}
+
+struct HourlyForecast: Identifiable {
+    let id = UUID()
+    let hourLabel: String
+    let temp: Int
+    let rainChance: Int
     let symbol: String
 }
 
 struct WeatherData {
     var city: String = "上海"
-    var temperature: Int = 18
-    var apparentTemp: Int = 17
-    var tempMax: Int = 21
-    var tempMin: Int = 12
+    var temperature: Int = 14
+    var apparentTemp: Int = 12
+    var tempMax: Int = 16
+    var tempMin: Int = 8
     var humidity: Int = 55
     var windSpeed: Int = 10
+    var currentRainChance: Int = 0
+    var pm25: Int? = nil
+    var usAQI: Int? = nil
     var weatherCode: Int = 0
     var isDay: Bool = true
     var sunrise: Date? = nil
     var sunset: Date? = nil
     var daily: [DailyForecast] = []
+    var hourly: [HourlyForecast] = []
     var lastUpdated: Date? = nil
+
+    var lastUpdatedText: String {
+        guard let d = lastUpdated else { return "--:--" }
+        let fmt = DateFormatter()
+        fmt.dateFormat = "HH:mm"
+        return fmt.string(from: d)
+    }
+
+    // US EPA Air Quality categorization based on US AQI / PM2.5
+    var airQualityLabel: String {
+        if let aqi = usAQI {
+            switch aqi {
+            case ..<51: return "优"
+            case 51..<101: return "良"
+            case 101..<151: return "轻度"
+            case 151..<201: return "中度"
+            default: return "重度"
+            }
+        }
+        guard let p = pm25 else { return "" }
+        switch p {
+        case ..<13: return "优"
+        case 13..<36: return "良"
+        case 36..<56: return "轻度"
+        case 56..<151: return "中度"
+        default: return "重度"
+        }
+    }
+
+    var airQualityColor: Color {
+        let aqi = usAQI ?? (pm25.map { $0 * 2 } ?? 30)
+        switch aqi {
+        case ..<51: return Color(red: 0.20, green: 0.88, blue: 0.52)   // Green
+        case 51..<101: return Color(red: 1.0, green: 0.84, blue: 0.28) // Yellow
+        case 101..<151: return Color(red: 1.0, green: 0.60, blue: 0.20) // Orange
+        case 151..<201: return Color(red: 1.0, green: 0.32, blue: 0.34) // Red
+        default: return Color(red: 0.78, green: 0.36, blue: 0.96)       // Purple
+        }
+    }
 
     var description: String {
         switch weatherCode {
@@ -142,7 +195,6 @@ final class WeatherService: ObservableObject {
     }
 
     func refresh() {
-        // Reload config from disk in case user edited config.json manually
         let diskCfg = Self.loadConfig()
         if diskCfg.city != config.city || diskCfg.latitude != config.latitude {
             config = diskCfg
@@ -152,7 +204,7 @@ final class WeatherService: ObservableObject {
         }
 
         if let lat = config.latitude, let lon = config.longitude {
-            fetchForecast(city: config.city, lat: lat, lon: lon)
+            fetchAllInternationalData(city: config.city, lat: lat, lon: lon)
         } else {
             geocodeAndFetch(city: config.city)
         }
@@ -163,7 +215,7 @@ final class WeatherService: ObservableObject {
               let url = URL(string: "https://geocoding-api.open-meteo.com/v1/search?name=\(encoded)&count=1&language=zh&format=json") else {
             return
         }
-        isLoading = true
+        DispatchQueue.main.async { self.isLoading = true }
         URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
             guard let self = self,
                   let data = data,
@@ -178,25 +230,49 @@ final class WeatherService: ObservableObject {
             self.config.latitude = lat
             self.config.longitude = lon
             Self.saveConfig(self.config)
-            self.fetchForecast(city: city, lat: lat, lon: lon)
+            self.fetchAllInternationalData(city: city, lat: lat, lon: lon)
         }.resume()
     }
 
-    private func fetchForecast(city: String, lat: Double, lon: Double) {
-        let urlStr = "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=7"
-        guard let url = URL(string: urlStr) else { return }
+    /// Fetches international weather (NOAA GFS Global) + international air quality (ECMWF CAMS PM2.5 / US AQI)
+    private func fetchAllInternationalData(city: String, lat: Double, lon: Double) {
+        let forecastURLStr = "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=7&models=gfs_seamless"
+        let aqURLStr = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=\(lat)&longitude=\(lon)&current=pm2_5,us_aqi&timezone=auto"
+
+        guard let forecastURL = URL(string: forecastURLStr),
+              let aqURL = URL(string: aqURLStr) else { return }
 
         DispatchQueue.main.async { self.isLoading = true }
-        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-            defer { DispatchQueue.main.async { self?.isLoading = false } }
-            guard let self = self,
-                  let data = data,
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+
+        let group = DispatchGroup()
+        var forecastJSON: [String: Any]? = nil
+        var aqJSON: [String: Any]? = nil
+
+        group.enter()
+        URLSession.shared.dataTask(with: forecastURL) { data, _, _ in
+            if let data = data {
+                forecastJSON = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            }
+            group.leave()
+        }.resume()
+
+        group.enter()
+        URLSession.shared.dataTask(with: aqURL) { data, _, _ in
+            if let data = data {
+                aqJSON = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            }
+            group.leave()
+        }.resume()
+
+        group.notify(queue: .main) { [weak self] in
+            guard let self = self else { return }
+            self.isLoading = false
+            guard let json = forecastJSON,
                   let current = json["current"] as? [String: Any] else { return }
 
-            var next = WeatherData()
+            var next = self.weather
             next.city = city
-            next.temperature = Int(round((current["temperature_2m"] as? Double) ?? 20))
+            next.temperature = Int(round((current["temperature_2m"] as? Double) ?? 15))
             next.apparentTemp = Int(round((current["apparent_temperature"] as? Double) ?? Double(next.temperature)))
             next.humidity = Int(round((current["relative_humidity_2m"] as? Double) ?? 50))
             next.windSpeed = Int(round((current["wind_speed_10m"] as? Double) ?? 0))
@@ -204,11 +280,25 @@ final class WeatherService: ObservableObject {
             next.isDay = ((current["is_day"] as? Int) ?? 1) == 1
             next.lastUpdated = Date()
 
+            // Parse CAMS international air quality (PM2.5 & US AQI)
+            if let aqCur = aqJSON?["current"] as? [String: Any] {
+                if let p25 = aqCur["pm2_5"] as? Double {
+                    next.pm25 = Int(round(p25))
+                }
+                if let aqi = aqCur["us_aqi"] as? Double {
+                    next.usAQI = Int(round(aqi))
+                } else if let aqiInt = aqCur["us_aqi"] as? Int {
+                    next.usAQI = aqiInt
+                }
+            }
+
+            // Parse 7-day daily forecast + sunrise/sunset + daily rain probability
             if let daily = json["daily"] as? [String: Any],
                let dates = daily["time"] as? [String],
                let maxArr = daily["temperature_2m_max"] as? [Double],
                let minArr = daily["temperature_2m_min"] as? [Double],
                let codes = daily["weather_code"] as? [Int] {
+                let rainArr = (daily["precipitation_probability_max"] as? [Any])?.map { ($0 as? NSNumber)?.intValue ?? 0 } ?? []
                 if let mx = maxArr.first, let mn = minArr.first {
                     next.tempMax = Int(round(mx))
                     next.tempMin = Int(round(mn))
@@ -221,6 +311,7 @@ final class WeatherService: ObservableObject {
                 if let ssArr = daily["sunset"] as? [String], let firstSS = ssArr.first {
                     next.sunset = sunFmt.date(from: firstSS)
                 }
+
                 let inFmt = DateFormatter()
                 inFmt.dateFormat = "yyyy-MM-dd"
                 let wdFmt = DateFormatter()
@@ -240,19 +331,56 @@ final class WeatherService: ObservableObject {
                     } else {
                         label = String(dates[i].suffix(5))
                     }
+                    let rainPct = i < rainArr.count ? rainArr[i] : 0
                     items.append(DailyForecast(
                         dayLabel: label,
                         tempMax: Int(round(maxArr[i])),
                         tempMin: Int(round(minArr[i])),
+                        rainChance: rainPct,
                         symbol: WeatherData.symbol(for: codes[i], isDay: true)
                     ))
                 }
                 next.daily = items
             }
 
-            DispatchQueue.main.async {
-                self.weather = next
+            // Parse Today Hourly forecast (now + next 12h in 2h steps = 7 points) + current rain chance
+            if let hourly = json["hourly"] as? [String: Any],
+               let times = hourly["time"] as? [String],
+               let temps = hourly["temperature_2m"] as? [Double],
+               let codes = hourly["weather_code"] as? [Int] {
+                let hRain = (hourly["precipitation_probability"] as? [Any])?.map { ($0 as? NSNumber)?.intValue ?? 0 } ?? []
+                let fmt = DateFormatter()
+                fmt.dateFormat = "yyyy-MM-dd'T'HH:00"
+                let curPrefix = fmt.string(from: Date())
+                let startIdx = times.firstIndex(where: { $0 >= curPrefix }) ?? 0
+
+                if startIdx < hRain.count {
+                    next.currentRainChance = hRain[startIdx]
+                } else if let firstDayRain = next.daily.first?.rainChance {
+                    next.currentRainChance = firstDayRain
+                }
+
+                var hItems: [HourlyForecast] = []
+                for step in 0..<7 {
+                    let idx = startIdx + step * 2
+                    if idx < times.count && idx < temps.count && idx < codes.count {
+                        let hhStr = String(times[idx].suffix(5))
+                        let hrInt = Int(hhStr.prefix(2)) ?? 12
+                        let dayFlag = hrInt >= 6 && hrInt < 19
+                        let label = (step == 0) ? "现在" : hhStr
+                        let rainPct = idx < hRain.count ? hRain[idx] : 0
+                        hItems.append(HourlyForecast(
+                            hourLabel: label,
+                            temp: Int(round(temps[idx])),
+                            rainChance: rainPct,
+                            symbol: WeatherData.symbol(for: codes[idx], isDay: dayFlag)
+                        ))
+                    }
+                }
+                next.hourly = hItems
             }
-        }.resume()
+
+            self.weather = next
+        }
     }
 }
