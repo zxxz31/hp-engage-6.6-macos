@@ -1,89 +1,70 @@
-# HP Engage 6.6" macOS 驱动 + Apple 风格独立触控中控屏完整方案
+# HP Engage 6.6" 独立触摸智能副屏套件（macOS · v2.1 Auralis）
 
-一套专为 **HP Engage 6.6" Customer Facing Display**（惠普 6.6 寸 USB 触控副屏，MCT Trigger 6 `T6-688SL`）打造的 macOS 完整驱动与独立桌面小部件方案。无需内核扩展、无需关闭 SIP，支持 **60 FPS 硬件 JPEG 推流**、**双屏独立触摸（不抢主屏鼠标）**、**Apple 天气级日出日落线性变色 UI** 与 **主屏息屏同步熄灭**。
+为 **HP Engage 6.6" Customer Facing Display**（USB Trigger 6 `T6-688SL`，`03f0:0182` 显示 + `03f0:0282` 多点触控，1440×720）打造的原生 macOS 全功能独立触摸中控台。
 
----
-
-## 核心特性
-
-### 1. 底层 USB 显示驱动（`HP66Display.app` — `driver/`）
-- **60 FPS 满速推流**：通过 ScreenCaptureKit 捕获虚拟屏，Apple Accelerate (`vImage`) 旋转并硬件编码 JPEG，经 IOKit USB Bulk OUT 推送至 Trigger 6 芯片硬件解码显示（单帧 ~7 ms）。
-- **主屏息屏同步熄灭**：监听 `screensDidSleep` / `willSleep` / `CGDisplayIsAsleep`，主屏熄灭时自动发送硬件关屏指令彻底关闭副屏背光，唤醒后自动恢复显示。
-- **亮度记忆与鼠标感知调光**：支持持久化记住亮度，调至 0% 自动硬件熄屏。
-- **单实例锁 + 无弹窗静默等待**：内置 `flock` 防止多开抢占 USB，无权限时静默轮询等待，不反复弹出系统录屏提示。
-- **支持 `--no-touch` 模式**：配合 `HP66Hub` 实现双屏完全独立触摸，不再劫持主屏鼠标。
-
-### 2. Apple 风格独立触控中控台（`HP66Hub.app` — `hub/`）
-- **双屏独立触摸（零鼠标干扰）**：直接通过 USB HID (`03f0:0282`) 读取手指触摸坐标并在窗口内部派发点击事件，手指操作副屏时**主屏鼠标 1 像素都不会移动**，也不抢占主屏窗口焦点。
-- **纯粹无苹果菜单栏 + 智能自动让层**：平时自动覆盖副屏顶部的 macOS 菜单栏，一旦检测到有普通窗口误拖入副屏，自动降层让该窗口完整浮在最上层，移出后自动恢复。
-- **日出日落连续线性变色**：自动拉取所在城市每日真实日出/日落时间，在前后 90 分钟内平滑线性过渡（清澈晴空白天 → 黄金晚霞暮色 → 深邃星夜），全天候高对比通透玻璃质感。
-- **实时动态天气背景 + 防烧屏**：晴天流动浮云与体积阳光、下雨斜向雨丝与玻璃水珠、下雪景深飘雪、多云、星夜及「节能」零 CPU 模式，并内置极慢微像素漂移防烧屏。
-- **非对称总览仪表盘**：
-  - 超大时钟 + 实时天气 + 未来 7 天最高/最低温平滑双曲线；
-  - 紧凑型番茄专注时钟（25m / 5m / 15m）；
-  - 最右侧统一形状彩色常用软件快捷栏（Gemini / Antigravity / LocalSend / 微信），一戳即在主屏唤起；
-  - 底部定宽实时状态栏（CPU、严格对齐活动监视器内核压力色的内存占用、实时网速）+ 触控亮度指示条与顶部弹出亮度 HUD。
-
-### 3. 硬件参数
-| 项目 | 参数 |
-|---|---|
-| 显示芯片 | Magic Control Technology (MCT) Trigger 6 (`T6-688SL`) |
-| 显示 USB ID | `VID 0x03f0 / PID 0x0182` |
-| 触控 USB ID | `VID 0x03f0 / PID 0x0282`（HID Multi-Touch） |
-| 物理分辨率 | 1440 × 720 @ 60Hz（竖屏面板 720 × 1440 旋转 90°） |
+> **v2.0 核心架构突破（彻底无录屏）**：内置底层 `Trigger6USB.c` 驱动，采用 **离屏渲染 + USB 直驱推流**，**完全不需要 macOS 录屏权限、不需要虚拟显示器**，因此 **100% 不会触发优酷 / 爱奇艺 / Netflix / Apple TV+ 等视频软件的防盗/防录屏拦截**！
 
 ---
 
-## 目录结构
+## 一、功能一览（v2.0）
 
-```text
-hp-engage-6.6-macos/
-├── driver/                      # HP66Display.app 驱动源码 (C + Swift)
-│   ├── Trigger6USB.c / .h       # IOKit USB Bulk + Trigger 6 硬件协议
-│   ├── BridgingHeader.h
-│   ├── main.swift               # ScreenCaptureKit 推流 + 息屏同步 + 亮度
-│   ├── TouchInput.swift         # 可选全局鼠标模式触摸驱动
-│   └── BrightnessController.swift
-├── hub/                         # HP66Hub.app 副屏中控台源码 (SwiftUI + AppKit)
-│   ├── main.swift               # 无边框独立窗口 + 自动让层
-│   ├── ContentView.swift        # 总览 + 番茄钟 + 快捷面板 + 右侧应用栏
-│   ├── WeatherBackdrop.swift    # 日出日落线性色彩引擎 + 实时天气动画
-│   ├── WeatherService.swift     # Open-Meteo 7 天预报 + 日出日落
-│   ├── SystemMonitor.swift      # Mach CPU / 活动监视器内存压力 / 网速
-│   ├── BrightnessSync.swift     # 亮度状态同步与 HUD
-│   ├── IndependentTouchDriver.swift # 独立 USB HID 触摸（不动主屏鼠标）
-│   └── AmbientViews.swift       # 全屏沉浸式氛围模式（飘雪/极光/星空/翻页时钟）
-├── extras/
-│   └── VG2781BrightnessSync.c   # 可选：外接 5K 显示器开机/唤醒 DDC 亮度同步极简 C 服务
-├── install.sh                   # 一键编译/安装与开机自启配置脚本
-└── README.md
-```
-
----
-
-## 快速安装
-
-### 前置条件
-1. 将 HP Engage 6.6" 通过 USB 连接至 Mac。
-2. 安装并运行 **BetterDisplay**（`/Applications/BetterDisplay.app`），建议开启登录时启动。
-3. 如需从源码编译，需已安装 Xcode Command Line Tools（`xcode-select --install`）。
-
-### 一键部署
-```bash
-chmod +x install.sh
-./install.sh
-```
-脚本会自动安装 `HP66Display.app` 与 `HP66Hub.app` 到 `/Applications/`，创建 BetterDisplay 虚拟屏并配置开机自启。
-
-### 一次性系统权限
-打开 **系统设置 → 隐私与安全性 → 录屏与系统录音**，添加并勾选 `/Applications/HP66Display.app` 即可点亮屏幕。
-（`HP66Hub` 独立触摸模式不移动系统鼠标，无需授予辅助功能或录屏权限。）
+1. **底层硬件直驱与电源管理**
+   - **独立触摸（不抢主屏鼠标）**：直接读取 `IOHIDManager` 原始触控坐标，点击/拖动副屏绝不会拉走主屏鼠标。
+   - **锁屏 / 主屏息屏彻底关闭背光**：监听 `com.apple.screenIsLocked` 锁屏事件与主屏休眠，通过 `Trigger6` 关屏指令 + `USBDeviceSuspend` 硬件挂起彻底熄灭背光（兼容微软 USB Hub 供电），解锁/亮屏后自动无感恢复。
+   - **手动退出不复活**：开机自动启动（`RunAtLoad = true`），移除强制 `KeepAlive`，手动退出时自动熄灭背光并彻底关闭。
+2. **Auralis Architecture 视觉体系 & 顶部一体精密控制条**
+   - 昼夜自动平滑切换：白天呈现冷白精密卡片（`#F5F6F8` 画布 + `#FFFFFF` 卡片 + `1px` 细线脚手架 + `#5B5EF4` 蓝紫数据曲线），夜间自动切换至深石墨（`#0D0F12 / #15181E`）。
+   - 全新顶部一体精密控制条：左侧页面切换 + 右侧紧凑系统状态（CPU / 内存压力 / 网速）、顶部原生拖动亮度条与 `24H` 数字时钟；最右侧 **5 个常用软件快捷导轨（Gemini / Antigravity / LocalSend / 微信 / 桌面）全页面永久常驻**。
+3. **10 大功能页面（按需激活、低内存占用）**
+   - **总览**：NOAA GFS 国际天气（7天趋势 / 今日逐小时切换、降雨概率、ECMWF CAMS PM2.5）+ 番茄专注时钟。
+   - **行情**：Google 财经双列列表（默认 **3 秒 LIVE 实时刷新**，频率可在 Mac 端自定义）；支持触屏「管理自选」增删标的、超过 6 项上下滑动；**轻点任意标的展开多周期高清趋势详情页**（`1日 / 5日 / 1月 / 6月 / 1年`、X 轴时间刻度、详情页锁定左右滑切页、触碰/拖动图表任意位置实时查价）。
+   - **投屏（YouTube / B站 副屏影院）**：原生 Safari 内核 `WKWebView` 播放（零外部依赖、零录屏、不影响优酷防盗），自动检测主屏浏览器正在看的视频，支持 **`Option + Y`** 全局一键接力投屏 / 退出；播放态采用画面内嵌极简悬浮播控（顶部/底部渐隐暗角、居中 `↺10 · ⏸ · 10↻`、底缘极细进度条与内联音量条）。
+   - **日程**：同步 macOS 日历今日日程 + 下一场会议倒计时 + 重要倒数日。
+   - **音乐**：旋转黑胶唱片 + `MediaRemote` 系统级媒体控制（支持优酷/YouTube/Apple Music/Spotify）+ 平滑线性音量条。
+   - **监控**：CPU 与网络实时波形曲线、蓝牙外设电量（AirPods/键鼠）、内存压力与 Top 3 进程。
+   - **习惯**：水波纹饮水记录杯（`+250ml`）、45 分钟久坐起身计时器、每日习惯打卡与连续天数记录。
+   - **快讯（Google 财经多市场概况）**：顶部 `期货 / 美国 / 欧洲 / 亚洲 / 货币 / 加密货币` 6 大分类实时行情卡片 + 下半部中文市场概况头条（轻点在主屏浏览器打开）。
+   - **快捷**：系统级 `MediaRemote` 播放/暂停/切歌、静音、深浅色模式、截图、锁屏 + 平滑线性音量条。
+   - **氛围**：雪夜 / 极光 / 星空 / 翻页大时钟。
+4. **Mac 端原生「HP66Hub v2.0 控制中心」**
+   - **打开方式**：点击 Mac 顶部菜单栏 **双屏小图标** →「打开 HP66Hub v2.0 控制中心...」，或直接在聚焦搜索（Spotlight）/ 应用程序中打开 **`HP66Hub`**。
+   - 支持修改天气城市、默认天气视图、背景动效、默认页面、**行情刷新间隔**、**实时关键字联想搜索添加/删除股票**、副屏亮度调节、一键熄屏与完全退出，底部带 **「确认并应用修改」** 按钮。
 
 ---
 
-## 自定义配置
-- **修改固定天气城市**：编辑 `~/Library/Application Support/HP66Hub/config.json`（或直接点击副屏上的城市名切换）。
-- **防止窗口误拖入副屏**：在「系统设置 → 显示器 → 排列」中将 `HP Engage 6.6` 拖至主屏右下角对角线位置（仅角点相接）。
-- **查看日志**：
-  - 驱动日志：`/tmp/hp66display.log`
-  - 中控台日志：`/tmp/hp66hub.log`
+## 二、快速安装与恢复
+
+### 方式 A：直接使用预编译包（推荐）
+1. 解压 `HP66Hub.app.zip`，将 `HP66Hub.app` 拖入 `/Applications/`。
+2. 在终端运行：
+   ```bash
+   bash install.sh
+   ```
+   脚本会自动安装 `/Applications/HP66Hub.app`、配置开机自启（无强制复活）并立即点亮 6.6 寸副屏。
+
+### 方式 B：从源码一键编译安装
+直接运行仓库根目录的 `bash install.sh`（自动使用系统 `clang` + `swiftc` 编译，无需安装完整版 Xcode，仅需 Command Line Tools）。
+
+---
+
+## 三、目录结构与版本说明
+
+- `hub/`：`HP66Hub v2.0` 全部 Swift/C 源码（含 `Trigger6USB.c/h` 直驱引擎）。
+- `driver/`：历史 `HP66Display` 虚拟屏录屏驱动源码（已归档，v2.0 不再需要）。
+- `extras/`：`VG2781BrightnessSync.c`（主显示器 VG2781-5K 唤醒/开机 DDC 亮度同步守护程序）。
+- `install.sh`：v2.0 一键安装/编译脚本。
+- **Git 标签**：
+  - `v1.0`：初始直驱精简版（总览 + 行情 + 快捷 + 氛围），云盘同步保留了 `HP66Hub-v1.0.app.zip`。
+  - `v2.0`：当前全功能套件版。
+
+---
+
+## 四、常见问题
+
+- **配置文件位置**：
+  - 主配置：`~/Library/Application Support/HP66Hub/config.json`
+  - 习惯记录：`~/Library/Application Support/HP66Hub/habits.json`
+  - 倒数日：`~/Library/Application Support/HP66Hub/countdowns.json`
+  - 亮度记忆：`~/Library/Application Support/HP66Display/brightness.txt`
+- **运行日志**：`/tmp/hp66hub.log`
+- **完全退出程序**：点击顶部菜单栏双屏图标 →「退出 HP66Hub」，或在控制中心点「完全退出程序」，副屏会自动断电熄屏且不会重启。
